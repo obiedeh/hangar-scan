@@ -1,0 +1,81 @@
+# Sensor configuration for the Hangar Scan system.
+#
+# Every perception sensor in the system is listed with the field of view, range,
+# resolution and noise that the simulation uses, plus a link to the datasheet.
+# The simulator reads this file directly: the values below are the values in
+# the run. Where we use a value worse than the datasheet best case, the reason
+# is given (realistic tolerance, as the brief asks).
+#
+# Units: metres, degrees, seconds unless stated.
+
+perception_sensors:
+
+  terrestrial_scanner:
+    make_model: Leica RTC360 3D laser scanner
+    quantity: 3          # 1 hung from the crane, 1 on each Spot (system_full.yaml adds 4 on the catwalk)
+    datasheet: https://leica-geosystems.com/products/laser-scanners/scanners/leica-rtc360
+    datasheet_pdf: https://infrabooking.aalto.fi/kokvar/tilakuvat/aaltoinfra/210907101508_leicartc360ds.pdf
+    field_of_view_deg: {horizontal: 360, vertical: 300}   # blind cone of 60 deg under the instrument
+    range_min_m: 0.5
+    range_max_m: 130.0
+    points_per_second: 2000000
+    # The RTC360 always scans the full dome (no area-scan option on this model).
+    # Full-dome times without the HDR image. The user manual gives 25, 50 and 100 s; we charge
+    # 26, 60 and 150 s, so simulated mission times are on the safe side.
+    settings:
+      - {name: 12 mm @ 10 m, step_mrad: 1.2, full_dome_s: 26.0}
+      - {name: 6 mm @ 10 m,  step_mrad: 0.6, full_dome_s: 60.0}
+      - {name: 3 mm @ 10 m,  step_mrad: 0.3, full_dome_s: 150.0}
+    coarse_step_deg: 0.25        # simulation only: low-density copy of the dome used for localisation
+    setup_overhead_s: 8.0        # start, IMU level check, data hand-off over Wi-Fi
+    angular_accuracy_arcsec: 18.0
+    range_noise_m_at_10m: 0.0006 # datasheet 0.4 mm @ 10 m (89 % albedo); 0.6 mm for matte grey paint
+    range_systematic_m: 0.0010   # datasheet range accuracy 1.0 mm + 10 ppm: one bias per scan, growing with distance
+    range_ppm: 10.0
+    datasheet_3d_accuracy_mm: {at_10m: 1.9, at_20m: 2.9, at_40m: 5.3}
+    max_incidence_deg: 80.0      # returns at more grazing angles are dropped
+    sim_ray_to_points: 1.0
+    battery: {runtime_h: 4.0, charge_h: 4.0}               # 2 x GEB361, typically up to 4 h; charger up to 4 h for two
+    notes: >
+      One product for all three tiers keeps calibration, noise and registration
+      consistent across the cloud. Fixed and crane units run on mains power.
+
+  # Counted toward the 20-sensor limit (one commercial product = one sensor, FAQ).
+  # They are not used to build the point cloud.
+  quadruped_perception:
+    make_model: Boston Dynamics Spot (built-in stereo cameras, counted as one sensor per robot)
+    quantity: 2
+    datasheet: https://bostondynamics.com/products/spot/
+    field_of_view_deg: {horizontal: 360, vertical: 60}   # 360 deg and 4 m from the product page; vertical is our estimate (display only)
+    range_m: [0.0, 4.0]                                   # obstacle detection range
+    use: Spot's own obstacle avoidance while it walks the planned A* path
+    simulated: no (the planner's sensed occupancy and the collision audit stand in for it)
+  crane_position_sensor:
+    make_model: SICK DL100-21AA2112 long-range laser distance sensor
+    quantity: 2                                           # bridge (x) and trolley (y)
+    datasheet: https://www.sick.com/us/en/catalog/products/distance-sensors/long-range-distance-sensors/dl100/c/g176575
+    range_m: [0.15, 100.0]
+    datasheet_pdf: https://cdn.sick.com/media/pdf/2/52/352/dataSheet_DL100-21AA2112_1058164_tr.pdf
+    field_of_view: single beam, 5 mm + 2 mm per metre in diameter
+    accuracy_m: 0.002                                     # +-2 mm; the crane prior below uses 5 mm to allow for girder flex
+    use: crane position prior for the crane scanner (crane_encoders_imu below)
+
+# Total perception sensors: 3 RTC360 + 2 Spot + 2 DL100 = 7 of the 20 allowed.
+
+pose_sources:
+  survey:
+    description: Only for config/system_full.yaml. Fixed catwalk scanner mounts are surveyed once at installation (total station)
+    position_sigma_m: 0.001
+    rotation_sigma_deg: 0.005
+  crane_encoders_imu:
+    description: Crane bridge/trolley laser distance sensors, hoist encoder; the scanner's own tilt sensor
+    datasheets:
+      - https://www.sick.com/us/en/catalog/products/distance-sensors/long-range-distance-sensors/dl100/c/g176575
+    position_sigma_m: [0.005, 0.005, 0.005]
+    rotation_sigma_deg: [0.05, 0.05, 0.5]    # tilt: RTC360 datasheet, 3 arcmin
+  spot_odometry:
+    description: Spot leg odometry + RTC360 Visual Inertial System between setups (prior for map registration)
+    datasheets:
+      - https://bostondynamics.com/products/spot/
+    position_sigma_m: [0.05, 0.05, 0.02]
+    rotation_sigma_deg: [0.05, 0.05, 1.0]    # tilt: RTC360 datasheet, 3 arcmin; heading from its visual inertial system

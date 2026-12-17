@@ -1,0 +1,234 @@
+# Bill of materials for the Hangar Scan system. Prices in USD. Each line has a
+# point estimate, a low-high range, the basis of the price and its source.
+# EUR and GBP converted at the ECB reference rates of 11 December 2026:
+# 1 EUR = 1.0820 USD = 0.83505 GBP, so 1 GBP = 1.2957 USD.
+# Run: python bom/make_bom.py  -> bom/Hangar_Scan_BOM.pdf
+
+title: Hangar Scan system, bill of materials
+date: 2026-12-17
+groups:
+  - name: Scanning tier (perception sensors)
+    items:
+      - item: 3D laser scanner
+        make_model: Leica Geosystems RTC360
+        qty: 7
+        unit: 32130            # used, serviced and certified by Leica: EUR 29,695 before tax
+        new_unit: 85000        # new, dealer base price; gives the all-new total
+        range: [32130, 96152]
+        basis: used, Leica serviced
+        source: 'used: cpec.leica-geosystems.com (EUR 29,695 before tax); new: dicarlotech.com ($85,000)'
+        source_url: https://cpec.leica-geosystems.com/producto/rtc360-laser-scanner/
+        citation: Leica Geosystems store, RTC360 serviced and certified with warranty, used, EUR 29,695 before tax
+        accessed: 2026-12-17
+        more_sources:
+          - text: DiCarlo Precision Instrument, "Leica RTC360/LT vs. FARO Core and Premium", 2025. New, base price $85,000
+            url: https://content.dicarlotech.com/hubfs/2025%20Leica%20RTC%20vs%20FARO%20Core%20100%20Premium%20200.pdf
+            accessed: 2026-12-16
+          - text: 'Leica Geosystems US shop, RTC360 price table, November 2024. "Starting at" $96,151.65'
+            url: https://shop.leica-geosystems.com/sites/default/files/2024-11/Table_pdf_RTC360_0.pdf
+            accessed: 2026-12-16
+          - text: Global Geosystems, used and demo RTC360 units of 2024, EUR 37,000 to 41,500 before tax
+            url: https://global-geosystems.com/en/used-leica-rtc360/
+            accessed: 2026-12-17
+          - text: European Central Bank, euro reference rates, 11 December 2026 (1 EUR = 1.0820 USD = 0.83505 GBP)
+            url: https://www.ecb.europa.eu/stats/exchange/eurofxref/shared/pdf/2026/12/20261211.pdf
+            accessed: 2026-12-17
+          - text: Leica Geosystems, "New Leica RTC laser scanner series", 9 June 2026. The RTC300, RTC500 and RTC700 replace the RTC360
+            url: https://leica-geosystems.com/about-us/news-room/news-overview/2026/06/new-leica-rtc-laser-scanner-series
+            accessed: 2026-12-17
+        notes: >
+          Justification (premium sensor): one survey-grade instrument does all three jobs. It finds the
+          object, localises itself against the hangar, and measures the surface. 2 M points/s, 130 m range,
+          1.9 mm 3D accuracy at 10 m and a full dome in about 25 s at 12 mm. Each scan sees the whole hangar, so
+          map registration puts every station within about 1 mm of truth with no targets or trackers on the
+          floor. A cheaper scanner (BLK360, 4 mm at 10 m, 45 m range) roughly doubles the point error and cannot
+          localise from the far walls. Primary price: USED, serviced and certified by Leica, EUR 29,695 = $32,130.
+          Other used units cost EUR 37,000 to 41,500 ($40,034 to $44,903). New: $85,000 from a dealer, $96,152 in Leica's
+          US shop. Leica announced the RTC300/500/700 as successors on 9 June 2026, which makes used units the sensible
+          purchase. Confirm that three used units are in stock; shipping and import duty are excluded.
+          4 units sit on the catwalk, 1 on the crane, 2 on the Spots.
+      - item: RTC360 kit for Spot
+        make_model: Leica Geosystems RTC360 + Boston Dynamics Spot accessory kit
+        qty: 2
+        unit: 4000
+        range: [2500, 8000]
+        basis: estimate
+        source: leica-geosystems.com (official integration, no public price)
+        source_url: https://leica-geosystems.com/products/laser-scanners/scanners/leica-rtc360/leica-rtc360-boston-dynamics-spot
+        notes: Mount, camera protection bar, cables and UAX Connect software from Leica distribution. No public price; engineer estimate.
+  - name: Ground tier
+    items:
+      - item: Quadruped robot
+        make_model: Boston Dynamics Spot
+        qty: 2
+        unit: 100000
+        range: [100000, 300000]
+        basis: vendor CFO, press
+        source: fortune.com (Boston Dynamics CFO, 19 October 2026)
+        source_url: https://fortune.com/2026/10/19/how-boston-dynamics-turning-robots-into-a-real-business-cfo/
+        citation: >-
+          S. Estrada, "How Boston Dynamics is turning robots into a real business", Fortune, 19 October 2026.
+          Spot: about $100,000 for the base platform and up to $300,000 depending on payloads (Amanda McMaster, CFO).
+        accessed: 2026-12-16
+        notes: >
+          Justification (premium platform): Spot carries the 5.35 kg scanner under wings, fuselage and
+          tail and steps over hoses and chocks, which wheeled bases cannot. It is the only legged robot
+          with an official RTC360 integration. Its 1.2 m/s walk and 4 s stop-and-settle keep a station
+          under 40 s. A wheeled AMR needs a clear floor and a mast. Boston Dynamics publishes no list price:
+          the point estimate is the base platform, because the scanner payload is priced on its own line. The
+          high value is the top of the range its CFO gave for units with payloads. Confirm with a quote.
+      - item: Battery charger
+        make_model: Boston Dynamics Spot charger (standard, supplied with the robot)
+        qty: 2
+        unit: 0
+        range: [0, 0]
+        basis: included
+        source: spectrum.ieee.org (contents of the base kit)
+        source_url: https://spectrum.ieee.org/boston-dynamics-spot-robot-dog-now-available/1000
+        citation: E. Ackerman, "Boston Dynamics' Spot Robot Dog Now Available for $74,500", IEEE Spectrum, 16 June 2020. Base kit contents; extra battery $4,620
+        accessed: 2026-12-17
+        notes: >
+          The base kit includes the charger. A battery recharges in 60 min. Confirm the kit contents in the quote.
+          Replaces charging docks: the longest simulated mission uses under a third of one battery (90 min average runtime).
+      - item: Spare battery
+        make_model: Boston Dynamics Spot battery, 564 Wh
+        qty: 2
+        unit: 4620
+        range: [4620, 4620]
+        basis: list, 2020
+        source: spectrum.ieee.org (last published price)
+        source_url: https://spectrum.ieee.org/boston-dynamics-spot-robot-dog-now-available/1000
+        notes: One per Spot, so back-to-back scans never wait for a charge. The simulation swaps packs after 90 min of use. No newer public price found.
+      - item: Scanner mast
+        make_model: Custom 0.5 m payload mast on Spot rails
+        qty: 2
+        unit: 1000
+        range: [500, 2000]
+        basis: estimate
+        source: engineer estimate
+        notes: Puts the scanner centre at 1.25 m, clear of Spot's body in the 300 deg vertical view.
+  - name: Overhead tier (existing crane)
+    items:
+      - item: Stabilised scanner frame
+        make_model: Custom fabrication, inverted RTC360 mount with four lift points
+        qty: 1
+        unit: 6000
+        range: [3000, 10000]
+        basis: estimate
+        source: engineer estimate
+        notes: Aluminium frame, about 25 kg with scanner. Replace with a fabricator quote.
+      - item: Four-fall reeving kit
+        make_model: Crane service provider, trolley spreader with four sheaves
+        qty: 1
+        unit: 12000
+        range: [8000, 20000]
+        basis: estimate
+        source: engineer estimate, after the same line in the challenge's sample BOM
+        notes: Spreads the falls so the frame resists sway (6 s settle in the simulation).
+      - item: Crane automation interface
+        make_model: PLC position control for bridge, trolley and hoist (crane provider retrofit)
+        qty: 1
+        unit: 18000
+        range: [10000, 30000]
+        basis: estimate
+        source: engineer estimate
+        notes: Lets the mission computer command crane positions. Includes remote e-stop tie-in.
+      - item: Bridge and trolley laser distance sensors
+        make_model: SICK DL100-21AA2112
+        qty: 2
+        unit: 4069
+        range: [4069, 4069]
+        basis: distributor
+        source: uk.rs-online.com (GBP 3,140.72 before tax)
+        source_url: https://uk.rs-online.com/web/p/photoelectric-sensors/2667737
+        notes: 'Crane position for the automation loop and the localisation prior. Not used for the point cloud. 100 m range on reflector tape covers the whole runway.'
+      - item: Reflector tape
+        make_model: Diamond-grade reflective tape for the DL100
+        qty: 2
+        unit: 150
+        range: [50, 300]
+        basis: estimate
+        source: engineer estimate
+        notes: One target at the end of the runway and one on the bridge. The DL100 reaches 100 m on this tape.
+      - item: Hoist encoder
+        make_model: SICK AFM60B absolute encoder
+        qty: 1
+        unit: 989
+        range: [962, 989]
+        basis: distributor
+        source: digikey.co.uk (GBP 763.65)
+        source_url: https://www.digikey.co.uk/en/product-highlight/s/sick/afm60-absolute-encoders
+        accessed: 2026-12-17
+        notes: 'Hook height for the automation loop. Remove if the hoist already has one.'
+      - item: Crane inspection and load test
+        make_model: Crane service provider
+        qty: 1
+        unit: 4000
+        range: [2500, 8000]
+        basis: estimate
+        source: engineer estimate, after the same line in the challenge's sample BOM
+        notes: Required after re-reeving.
+  - name: Fixed tier (catwalk)
+    items:
+      - item: Catwalk scanner brackets
+        make_model: Custom, cantilever clamp on guardrail posts, mains power and PoE
+        qty: 4
+        unit: 1500
+        range: [800, 2500]
+        basis: estimate
+        source: engineer estimate
+        notes: Puts each RTC360 0.6 m inboard of the guardrail so the deck does not shadow the floor.
+      - item: Survey of fixed mounts
+        make_model: Total station survey (service)
+        qty: 1
+        unit: 2500
+        range: [1500, 4000]
+        basis: estimate
+        source: engineer estimate
+        notes: One-time survey; the prior for map registration of the fixed scanners.
+  - name: Compute and networking
+    items:
+      - item: Mission and processing computer
+        make_model: Workstation, 16 cores, 128 GB RAM, 4 TB NVMe
+        qty: 1
+        unit: 8500
+        range: [5368, 12000]
+        basis: estimate
+        source: dell.com (Precision 7875 base $4,958, 16 cores + $410) plus memory and storage
+        source_url: https://www.dell.com/en-us/shop/desktop-computers/spd/precisiontower7875
+        accessed: 2026-12-17
+        notes: Runs planning, registration and fusion next to the hangar floor. The upgrade from 16 GB and 512 GB to 128 GB and 4 TB is our estimate. A run needs about 10 GB, so a smaller machine also works.
+      - item: Wi-Fi 7 access points
+        make_model: Ubiquiti U7 Pro
+        qty: 4
+        unit: 189
+        range: [189, 208]
+        basis: list
+        source: store.ui.com
+        source_url: https://store.ui.com/us/en/products/u7-pro
+        notes: Coverage for the Spots and the crane frame across the 80 x 72 m floor.
+      - item: PoE switch
+        make_model: Ubiquiti USW-Pro-24-PoE
+        qty: 1
+        unit: 699
+        range: [699, 770]
+        basis: list
+        source: store.ui.com
+        source_url: https://store.ui.com/us/en/products/usw-pro-24-poe
+        accessed: 2026-12-16
+        notes: Powers the access points and the crane frame's network bridge.
+  - name: Safety
+    items:
+      - item: Wireless emergency stop
+        make_model: FORT Robotics Wireless E-Stop (or equivalent)
+        qty: 1
+        unit: 1500
+        range: [350, 3000]
+        basis: estimate
+        source: engineer estimate, after the same line in the challenge's sample BOM
+        notes: Stops the Spots and the crane. Spot also has its own obstacle avoidance and e-stop.
+
+exclusions:
+  - The overhead crane of the hangar (installed facility equipment).
+  - Facility power, transport, duties and tax.
+  - Integration labour (software, commissioning), roughly 400 to 1,000 engineer hours.

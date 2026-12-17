@@ -1,0 +1,47 @@
+{
+  "object_found": true,
+  "wall_time_s": 1578.3,
+  "points": 116319764,
+  "localisation": {
+    "scans": 44,
+    "mean_inlier_fraction": 0.9853200197107062,
+    "mean_rmse_mm": 1.8802377337937766
+  },
+  "skipped_stations": {},
+  "pose_error": {
+    "prior": {
+      "pos_rms_mm": 65.5546157902154,
+      "rot_rms_deg": 0.9354569054733958
+    },
+    "registered": {
+      "pos_rms_mm": 1.1043966944839503,
+      "rot_rms_deg": 0.00104542986450623
+    }
+  },
+  "time_to_scan_s": 1225.1,
+  "collisions": 0,
+  "collisions_with_object": 0,
+  "scans": {
+    "crane": 12,
+    "spot_1": 15,
+    "spot_2": 17
+  },
+  "score": {
+    "coverage_3mm": 0.7886675,
+    "coverage_100mm": 0.993045,
+    "rms_mm": 1.1171799258148214,
+    "median_point_error_mm": 0.670244949665006,
+    "outlier_fraction": 0.0,
+    "points": 116319764,
+    "coverage_curve": {
+      "1mm": 0.0827,
+      "2mm": 0.4589025,
+      "3mm": 0.7886675,
+      "5mm": 0.943145,
+      "10mm": 0.9785,
+      "25mm": 0.98655,
+      "50mm": 0.9899625,
+      "100mm": 0.993045
+    }
+  }
+}

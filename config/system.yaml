@@ -1,0 +1,61 @@
+# Default system (lean): one RTC360 on the existing crane and two on Spot robots. They also run the search.
+# config/system_full.yaml adds four catwalk scanners: on the 787 it gave no coverage gain and cost about $350k more.
+# Platform and mission configuration. Hangar facts are from the published
+# environment page (catwalk decks at 6 m and 12 m, 1.5 m wide; crane runway
+# beams with underside at 20 m; double-girder bridge parked at x = -12 m).
+
+hangar:
+  floor_z: 0.0
+  crane:
+    girder_underside_z: 20.0
+    hook_min_z: 19.5
+    travel_x: [-37.0, 37.0]
+    travel_y: [-32.0, 32.0]
+
+platforms:
+  crane:
+    kind: crane_tls
+    description: RTC360 mounted inverted in a stabilised frame on the crane hook block (4-fall reeving)
+    speeds: {bridge: 0.5, trolley: 0.33, hoist: 0.13}     # m/s, typical 10 t electric bridge crane
+    accel: 0.25
+    settle_s: 6.0             # sway settle before a scan
+    frame_radius_m: 0.5
+    park: [-12.0, 6.0, 18.5]
+  spot_1:
+    kind: ground_tls
+    description: Boston Dynamics Spot carrying an RTC360 on a 0.5 m payload mast (scanner centre at 1.25 m)
+    speed: 1.2                # m/s (Spot max 1.6 m/s)
+    accel: 0.6
+    body_radius_m: 0.65       # 1.1 m x 0.5 m body, plus margin
+    sensor_height_m: 1.25
+    sit_stand_s: 4.0          # stop and settle before a scan, and set off again; Spot stays standing (estimate)
+    park: [-36.0, -30.0, 0.0]
+    battery: {runtime_h: 1.5, charge_h: 1.0, swap_min: 5.0}   # 90 min average runtime and 60 min recharge (Spot product page); spare pack on the standard charger, swap time is an estimate
+  spot_2:
+    kind: ground_tls
+    description: Boston Dynamics Spot carrying an RTC360 on a 0.5 m payload mast (scanner centre at 1.25 m)
+    speed: 1.2
+    accel: 0.6
+    body_radius_m: 0.65
+    sensor_height_m: 1.25
+    sit_stand_s: 4.0
+    park: [34.0, -30.0, 0.0]   # parking spot beside its charger (clear of the NE stair)
+    battery: {runtime_h: 1.5, charge_h: 1.0, swap_min: 5.0}
+
+mission:
+  output_voxel_m: 0.004
+  station_settings_mrad: [1.2, 0.6]   # RTC360 settings the planner may choose per station (12 mm and 6 mm @ 10 m)
+  detail_weight: 0.5             # weight of 3 mm detail against 100 mm presence in the expected coverage
+  min_gain_rate: 0.8e-4          # stop when the best station adds less of the surface per second (raised for small objects, below)
+  reference_area_m2: 2500.0      # sensed area (m2) below which a scan must add a larger share to be worth its time
+  small_object_exponent: 0.45    # required rate = min_gain_rate * (reference / sensed area) ^ exponent
+  small_object_max_factor: 6.0   # upper limit of that increase
+  min_free_gain: 1.0e-3          # smallest gain worth a scan that costs no mission time (another platform is busy)
+  min_station_spacing_m: 3.0     # between scans of the same platform type
+  look_value: 1.2                # one clear look finds 1 - exp(-1.2) = 70 % of the parts around a surface
+  clutter_weight: 8.0            # extra presence weight where returns scatter off a plane (gear, brackets)
+  ground_candidate_grid_m: 3.0
+  ground_max_gap_m: 7.0          # drop ground stations with no sensed surface within this horizontal distance
+  crane_candidate_grid_m: 6.0
+  crane_candidate_heights_m: [1.5, -4.0, -8.0]   # relative to the highest sensed point
+  max_fine_rays: 50000000        # simulation budget per station (no thinning at either setting)

@@ -1,0 +1,8 @@
+runs/
+jobs/
+dist/
+runs_*.log
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/

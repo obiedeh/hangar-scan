@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangar Scan: run playback</title>
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#2a313c; --text:#e6edf3; --muted:#8b949e; --accent:#f0883e; --ok:#3fb950; --bad:#f85149; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px/1.4 Inter, system-ui, sans-serif; overflow:hidden; }
+  #c { position:fixed; inset:0; }
+  .panel { position:fixed; background:rgba(22,27,34,.92); border:1px solid var(--line); border-radius:10px; padding:12px 14px; backdrop-filter:blur(4px); }
+  #top { left:12px; top:12px; width:330px; max-height:calc(100% - 120px); overflow:auto; }
+  #bar { left:12px; right:12px; bottom:12px; display:flex; gap:10px; align-items:center; }
+  #log { right:12px; top:12px; width:340px; max-height:calc(100% - 120px); overflow:auto; font-size:12px; }
+  h1 { font-size:16px; margin:0 0 6px; } h2 { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:12px 0 6px; }
+  .kv { display:grid; grid-template-columns: 1fr auto; gap:2px 10px; font-variant-numeric: tabular-nums; }
+  .kv span:nth-child(odd){ color:var(--muted); }
+  button, select { background:#21262d; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  input[type=range]{ flex:1; accent-color:var(--accent); }
+  #clock { font-variant-numeric: tabular-nums; min-width:150px; text-align:right; }
+  label.l { display:flex; gap:6px; align-items:center; margin:2px 0; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; }
+  .ev { border-bottom:1px solid var(--line); padding:3px 0; color:var(--muted); }
+  .ev.coll { color:var(--bad); }
+  .ev.now { color:var(--text); }
+  #sensors td { padding:2px 4px 2px 0; vertical-align:top; border-bottom:1px solid var(--line); } #sensors { border-collapse:collapse; font-size:12px; }
+  #legend div { display:flex; align-items:center; gap:4px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top" class="panel">
+  <h1>Hangar Scan run playback</h1>
+  <div id="jobname" style="color:var(--muted)"></div>
+  <h2>Result</h2>
+  <div class="kv" id="stats"></div>
+  <h2>Layers</h2>
+  <label class="l"><input type="checkbox" id="lyHangar" checked> Hangar (cutaway)</label>
+  <label class="l" style="display:none"><input type="checkbox" id="lyObject"> Object ground truth (simulator only)</label>
+  <label class="l"><input type="checkbox" id="lyPoints" checked> Point cloud as scanned</label>
+  <label class="l"><input type="checkbox" id="lyPaths" checked> Robot paths</label>
+  <label class="l"><input type="checkbox" id="lyFov" checked> Scanner fields of view</label>
+  <label class="l"><input type="checkbox" id="lyRobots" checked> Robots and sensors</label>
+  <h2>Point colour</h2>
+  <select id="colorMode"><option value="sensor">By scanner</option><option value="height">By height</option></select>
+  <div id="legend" style="margin-top:6px"></div>
+  <h2 id="sensorTitle">Perception sensors</h2>
+  <table id="sensors"></table>
+  <select id="inspect" style="margin-top:6px; width:100%"><option value="">Inspect a sensor up close...</option></select>
+  <h2>Views</h2>
+  <button id="vIso">Overview</button> <button id="vTop">Top</button> <button id="vUnder">Below</button>
+  <h2>Downloads</h2>
+  <div id="dl"></div>
+</div>
+<div id="log" class="panel"><h2 style="margin-top:0">Run log</h2><div id="events"></div></div>
+<div id="bar" class="panel">
+  <button id="play">Play</button>
+  <select id="speed">
+    <option value="10">10x</option><option value="30" selected>30x</option><option value="100">100x</option>
+    <option value="300">300x</option><option value="1000">1000x</option>
+  </select>
+  <input type="range" id="scrub" min="0" max="1000" value="0">
+  <button id="end">Jump to end</button>
+  <span id="clock">00:00:00</span>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const params = new URLSearchParams(location.search);
+const job = params.get('job') || 'sample';
+const base = 'sample/';
+document.getElementById('jobname').textContent = `Run ${job}`;
+document.getElementById('dl').innerHTML =
+  `<a href="${base}scan.ply" style="color:var(--accent)">Stitched point cloud (scan.ply)</a><br>` +
+  `<a href="${base}report.json" style="color:var(--accent)">Report (JSON)</a><br>` +
+  `<a href="${base}run_log.json" style="color:var(--accent)">Run log with collisions (JSON)</a>`;
+
+const SENSOR_COLORS = [0x4cc9f0,0x4895ef,0x4361ee,0x3a0ca3,0xf0883e,0x3fb950,0xd29922,0xaaaaaa];
+const SENSOR_NAMES = ['fixed_1','fixed_2','fixed_3','fixed_4','crane','spot_1','spot_2','other'];
+
+// ---------------------------------------------------------------- scene (z up)
+const renderer = new THREE.WebGLRenderer({canvas: document.getElementById('c'), antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0e1116);
+THREE.Object3D.DEFAULT_UP.set(0,0,1);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000); camera.up.set(0,0,1);
+camera.position.set(-70,-80,55);
+const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0,0,5);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(30,-40,60); scene.add(sun);
+function resize(){ renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+const groups = { hangar:new THREE.Group(), object:new THREE.Group(), points:new THREE.Group(), paths:new THREE.Group(), fov:new THREE.Group(), robots:new THREE.Group(), coll:new THREE.Group() };
+Object.values(groups).forEach(g => scene.add(g));
+groups.object.visible = false;
+
+// ---------------------------------------------------------------- hangar
+const stl = new STLLoader();
+stl.load('./models/hangar.stl', g => {
+  g.computeVertexNormals();
+  const cut = new THREE.Plane(new THREE.Vector3(0,-1,0), 0);   // remove the near (y<0) half above 6 m in the view
+  const m = new THREE.MeshStandardMaterial({color:0x8b949e, transparent:true, opacity:0.18, side:THREE.DoubleSide, depthWrite:false});
+  const floor = new THREE.MeshStandardMaterial({color:0x30363d, side:THREE.DoubleSide});
+  const mesh = new THREE.Mesh(g, m); groups.hangar.add(mesh);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(80,72), floor); f.position.z = -0.01; groups.hangar.add(f);
+  const grid = new THREE.GridHelper(80, 20, 0x3b434d, 0x262c34); grid.rotation.x = Math.PI/2; groups.hangar.add(grid);
+});
+stl.load(base + 'object.stl', g => {
+  g.computeVertexNormals();
+  groups.object.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({color:0xdddddd, transparent:true, opacity:0.35})));
+}, undefined, () => {});
+
+// ---------------------------------------------------------------- product models
+const gltf = new GLTFLoader();
+const loadGLB = url => new Promise(res => gltf.load(url, r => res(r.scene), undefined, () => res(new THREE.Group())));
+const RTC = await loadGLB('./models/leica_rtc360.glb');
+const SPOT_PARTS = {};
+for (const n of ['body','front_left_hip','front_left_upper_leg','front_left_lower_leg','front_right_hip','front_right_upper_leg','front_right_lower_leg',
+                 'rear_left_hip','rear_left_upper_leg','rear_left_lower_leg','rear_right_hip','rear_right_upper_leg','rear_right_lower_leg'])
+  SPOT_PARTS[n] = await loadGLB(`./models/spot/${n}.glb`);
+
+const DL100 = await loadGLB('./models/sick_dl100.glb');
+
+// The scanner frame has its origin at the optical centre, 0.154 m above the base of the instrument.
+function makeRTC(){ const g = new THREE.Group(); const m = RTC.clone(true); m.position.z = -0.154; g.add(m); return g; }
+
+const fovExtras = [];      // fields of view that belong to a moving platform
+
+// Spot kinematic tree from spot_description (Clearpath, BSD-3): hip_x (x axis), hip_y (y axis), knee (y axis)
+function makeSpot(){
+  const root = new THREE.Group();
+  const body = SPOT_PARTS.body.clone(true); root.add(body);
+  const legs = {};
+  for (const [side, sx, sy] of [['front_left',0.29785,0.055],['front_right',0.29785,-0.055],['rear_left',-0.29785,0.055],['rear_right',-0.29785,-0.055]]) {
+    const hipX = new THREE.Group(); hipX.position.set(sx, sy, 0); body.add(hipX);
+    hipX.add(SPOT_PARTS[`${side}_hip`].clone(true));
+    const hipY = new THREE.Group(); hipY.position.set(0, sy>0?0.110945:-0.110945, 0); hipX.add(hipY);
+    hipY.add(SPOT_PARTS[`${side}_upper_leg`].clone(true));
+    const knee = new THREE.Group(); knee.position.set(0.025, 0, -0.3205); hipY.add(knee);
+    knee.add(SPOT_PARTS[`${side}_lower_leg`].clone(true));
+    legs[side] = {hipX, hipY, knee};
+  }
+  // payload mast and scanner (scanner centre 1.25 m above the floor when standing)
+  const steel = new THREE.MeshStandardMaterial({color:0x777c82, metalness:0.6, roughness:0.4});
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.30,0.17,0.012), steel); plate.position.z = 0.10; body.add(plate);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.47,24), steel);
+  mast.rotation.x = Math.PI/2; mast.position.z = 0.34; body.add(mast);
+  const sc = makeRTC(); sc.position.set(0,0,1.25-0.52); body.add(sc);
+  // Spot's own terrain-sensing cameras: 360 deg around the body, 4 m range (they guard the walk, they do not make the cloud)
+  const v = [], r = 4, up = Math.PI/6;
+  for (const e of [-up, 0, up]) for (let a=0;a<360;a+=10){ const A=a*Math.PI/180, B=(a+10)*Math.PI/180;
+    v.push(r*Math.cos(e)*Math.cos(A), r*Math.cos(e)*Math.sin(A), r*Math.sin(e), r*Math.cos(e)*Math.cos(B), r*Math.cos(e)*Math.sin(B), r*Math.sin(e)); }
+  for (let a=0;a<360;a+=45){ const A=a*Math.PI/180; for (const e of [-up, up]) v.push(0,0,0, r*Math.cos(e)*Math.cos(A), r*Math.cos(e)*Math.sin(A), r*Math.sin(e)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v.map((x,i)=> i%3===2 ? Math.max(x,-0.5) : x), 3));
+  const cam = new THREE.LineSegments(g, new THREE.LineBasicMaterial({color:0xa371f7, transparent:true, opacity:0.35}));
+  cam.position.z = 0.52; root.add(cam); fovExtras.push(cam);
+  root.userData = {body, legs};
+  return root;
+}
+function poseSpot(spot, phase, moving){
+  const {body, legs} = spot.userData;
+  const stand = 0.52;       // Spot stands still for a scan, so the scanner stays 1.25 m above the floor
+  body.position.z = stand + (moving ? 0.01*Math.sin(phase*2) : 0);
+  for (const [side, off] of [['front_left',0],['rear_right',0],['front_right',Math.PI],['rear_left',Math.PI]]) {
+    const L = legs[side];
+    const swing = moving ? 0.35*Math.sin(phase + off) : 0;
+    const lift = moving ? Math.max(0, Math.sin(phase + off + Math.PI/2))*0.35 : 0;
+    L.hipY.rotation.y = 0.75 + swing;
+    L.knee.rotation.y = -1.5 - lift;
+    L.hipX.rotation.x = 0;
+  }
+}
+
+// ---------------------------------------------------------------- data
+const log = await (await fetch(base + 'run_log.json')).json();
+const report = log.report || {};
+const T_END = log.total_time_s || 1;
+const fmt = s => { s=Math.max(0,s); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=Math.floor(s%60); return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`; };
+const sc = report.score || {};
+const statRows = [
+  ['Time to full scan', fmt(report.time_to_scan_s||0)],
+  ['Coverage within 3 mm', sc.coverage_3mm!=null ? (100*sc.coverage_3mm).toFixed(1)+' %' : 'n/a'],
+  ['Coverage within 100 mm', sc.coverage_100mm!=null ? (100*sc.coverage_100mm).toFixed(1)+' %' : 'n/a'],
+  ['RMS point error', sc.rms_mm!=null ? sc.rms_mm.toFixed(2)+' mm' : 'n/a'],
+  ['Points', (report.points||0).toLocaleString()],
+  ['Scan pose error (RMS)', report.pose_error?.registered ? report.pose_error.registered.pos_rms_mm.toFixed(2)+' mm' : 'n/a'],
+  ['Collisions (object)', `${report.collisions??0} (${report.collisions_with_object??0})`],
+];
+document.getElementById('stats').innerHTML = statRows.map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
+document.getElementById('legend').innerHTML = SENSOR_NAMES.slice(0,7).map((n,i)=>[n,i]).filter(([n])=>n in log.platforms).map(([n,i])=>`<div><span class="sw" style="background:#${SENSOR_COLORS[i].toString(16).padStart(6,'0')}"></span>${n}</div>`).join('');
+
+// points with per-point reveal time
+let pointsMat = null;
+try {
+  const resp = await fetch(base + 'preview.bin'); if (!resp.ok) throw new Error('no preview');
+  const buf = await resp.arrayBuffer();
+  const n = new Int32Array(buf, 0, 1)[0];
+  const pos = new Float32Array(buf, 4, n*3);
+  const tt = new Float32Array(buf, 4 + n*12, n);
+  const tag = new Uint8Array(buf, 4 + n*16, n);
+  const col = new Float32Array(n*3), colH = new Float32Array(n*3);
+  const c = new THREE.Color();
+  for (let i=0;i<n;i++){ c.setHex(SENSOR_COLORS[tag[i]]||0xaaaaaa); col.set([c.r,c.g,c.b], i*3);
+    c.setHSL(0.66 - Math.min(1, pos[i*3+2]/18)*0.66, 0.8, 0.55); colH.set([c.r,c.g,c.b], i*3); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aTime', new THREE.BufferAttribute(tt, 1));
+  g.setAttribute('cSensor', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('cHeight', new THREE.BufferAttribute(colH, 3));
+  pointsMat = new THREE.ShaderMaterial({
+    uniforms: { uTime:{value:0}, uMode:{value:0} },
+    vertexShader: `attribute float aTime; attribute vec3 cSensor; attribute vec3 cHeight; uniform float uTime; uniform float uMode; varying vec3 vC; varying float vShow;
+      void main(){ vShow = aTime <= uTime ? 1.0 : 0.0; vC = uMode < 0.5 ? cSensor : cHeight; vec4 mv = modelViewMatrix*vec4(position,1.0); gl_PointSize = 2.0; gl_Position = projectionMatrix*mv; }`,
+    fragmentShader: `varying vec3 vC; varying float vShow; void main(){ if (vShow < 0.5) discard; gl_FragColor = vec4(vC,1.0); }`
+  });
+  groups.points.add(new THREE.Points(g, pointsMat));
+} catch(e) { console.warn('no preview', e); }
+
+// ---------------------------------------------------------------- platforms
+const plats = {};
+const lineMat = c => new THREE.LineBasicMaterial({color:c, transparent:true, opacity:0.9});
+for (const [name, p] of Object.entries(log.platforms)) {
+  const traj = p.trajectory;
+  // expand trajectory keys into a timed polyline (path waypoints share the move interval)
+  const keys = [];
+  for (let i=0;i<traj.length;i++){
+    const k = traj[i];
+    if (i>0 && k.path && k.path.length>2) {
+      const t0 = traj[i-1].t, t1 = k.t; const pts = k.path; let L=0; const seg=[0];
+      for (let j=1;j<pts.length;j++){ L += Math.hypot(pts[j][0]-pts[j-1][0], pts[j][1]-pts[j-1][1], pts[j][2]-pts[j-1][2]); seg.push(L); }
+      for (let j=1;j<pts.length-1;j++) keys.push({t: t0 + (t1-t0)*seg[j]/(L||1), pos: pts[j], R: k.R});
+    }
+    keys.push({t:k.t, pos:k.pos, R:k.R});
+  }
+  let obj;
+  const color = SENSOR_COLORS[SENSOR_NAMES.indexOf(name)] ?? 0xffffff;
+  if (p.kind === 'ground_tls') obj = makeSpot();
+  else if (p.kind === 'crane_tls') {
+    obj = new THREE.Group();
+    const s = makeRTC(); s.rotation.x = Math.PI; obj.add(s);
+    const paint = new THREE.MeshStandardMaterial({color:0xf0b400});
+    const frame = new THREE.Mesh(new THREE.TorusGeometry(0.35,0.025,12,48), paint); frame.position.z = 0.22; obj.add(frame);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.05,32), paint); hub.rotation.x = Math.PI/2; hub.position.z = 0.18; obj.add(hub);
+    for (const a of [0, Math.PI/2]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.70,0.04,0.03), paint); arm.rotation.z = a; arm.position.z = 0.215; obj.add(arm); }
+    const ropes = new THREE.Group(); obj.add(ropes); obj.userData.ropes = ropes;
+    // moving bridge (two girders) + trolley
+    const bridge = new THREE.Group();
+    for (const dx of [-0.8, 0.8]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 71, 1.2), new THREE.MeshStandardMaterial({color:0xf0b400})); b.position.set(dx, 0, 20.6); bridge.add(b); }
+    groups.robots.add(bridge); obj.userData.bridge = bridge;
+    const trolley = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.6, 0.8), new THREE.MeshStandardMaterial({color:0xd29922})); groups.robots.add(trolley); obj.userData.trolley = trolley;
+    // SICK DL100 distance sensors: one on the bridge measures along x to the end wall, one on the trolley along y
+    const beamMat = new THREE.MeshBasicMaterial({color:0xff3b30, transparent:true, opacity:0.55});
+    const tape = new THREE.MeshStandardMaterial({color:0xfafafa, emissive:0x555555});
+    obj.userData.dl = [0, 1].map(axis => {
+      const g = new THREE.Group(); g.add(DL100.clone(true)); groups.robots.add(g);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 16, 1, true), beamMat); groups.fov.add(beam);
+      const refl = new THREE.Mesh(new THREE.BoxGeometry(axis ? 0.5 : 0.02, axis ? 0.02 : 0.5, 0.5), tape); groups.robots.add(refl);
+      g.rotation.z = axis ? -Math.PI/2 : Math.PI; return {axis, g, beam, refl};
+    });
+  } else {
+    obj = makeRTC();
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,1.6,8), new THREE.MeshStandardMaterial({color:0x777777})); st.rotation.x=Math.PI/2; st.position.z=-0.8; obj.add(st);
+  }
+  groups.robots.add(obj);
+  if (keys.length > 1) {
+    const g = new THREE.BufferGeometry().setFromPoints(keys.map(k => new THREE.Vector3(...k.pos).setZ(p.kind==='ground_tls'?0.05:k.pos[2])));
+    groups.paths.add(new THREE.Line(g, lineMat(color)));
+  }
+  plats[name] = {kind:p.kind, keys, obj, dist:0, color};
+}
+
+// scans as timed FOV sectors
+const scans = log.events.filter(e => e.type === 'scan');
+function sectorGeom(win, r){
+  const g = new THREE.BufferGeometry(); const v = [];
+  if (!win) { // full dome (300 deg vertical): latitude rings
+    for (let el=-60; el<=90; el+=30) for (let a=0;a<360;a+=10){ const e=el*Math.PI/180, A=a*Math.PI/180, B=(a+10)*Math.PI/180;
+      v.push(r*Math.cos(e)*Math.cos(A), r*Math.cos(e)*Math.sin(A), r*Math.sin(e), r*Math.cos(e)*Math.cos(B), r*Math.cos(e)*Math.sin(B), r*Math.sin(e)); }
+  } else {
+    const [a0,a1,e0,e1] = win.map(x => x*Math.PI/180);
+    const P = (a,e) => [r*Math.cos(e)*Math.cos(a), r*Math.cos(e)*Math.sin(a), r*Math.sin(e)];
+    const N = 12;
+    for (let i=0;i<N;i++){ const a=a0+(a1-a0)*i/N, b=a0+(a1-a0)*(i+1)/N; v.push(...P(a,e0),...P(b,e0),...P(a,e1),...P(b,e1)); }
+    for (let i=0;i<N;i++){ const e=e0+(e1-e0)*i/N, f=e0+(e1-e0)*(i+1)/N; v.push(...P(a0,e),...P(a0,f),...P(a1,e),...P(a1,f)); }
+    for (const [a,e] of [[a0,e0],[a1,e0],[a0,e1],[a1,e1]]) v.push(0,0,0,...P(a,e));
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); return g;
+}
+const fovObjs = scans.map(s => {
+  const dome = new THREE.LineSegments(sectorGeom(null, 5), new THREE.LineBasicMaterial({color: SENSOR_COLORS[SENSOR_NAMES.indexOf(s.platform)] ?? 0xffffff, transparent:true, opacity:0.3}));
+  const l = new THREE.LineSegments(sectorGeom(s.window_deg, s.window_deg ? 5 : 2.5), new THREE.LineBasicMaterial({color: SENSOR_COLORS[SENSOR_NAMES.indexOf(s.platform)] ?? 0xffffff, transparent:true, opacity:0.8}));
+  l.add(dome);                                         // the instrument always sweeps its full 360 x 300 deg dome
+  l.visible = false; groups.fov.add(l); return {s, l};
+});
+
+// collisions
+const collObjs = (log.collisions||[]).map(c => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), new THREE.MeshBasicMaterial({color:0xf85149, transparent:true, opacity:0.6}));
+  m.position.set(...c.pos); m.visible = false; groups.coll.add(m); return {c, m};
+});
+
+// event list
+const evs = [];
+for (const s of scans) evs.push({t:s.t, html:`${fmt(s.t)}  ${s.platform} scan full dome ${s.setting_mrad? (s.setting_mrad*10).toFixed(0)+' mm@10 m':''} ${s.window_deg?'· '+(s.fine_points/1e6).toFixed(1)+'M rays toward the object':'· search'} · ${s.duration_s}s`, cls:''});
+for (const c of (log.collisions||[])) evs.push({t:c.t, html:`${fmt(c.t)}  COLLISION ${c.platform} ${c.part} with ${c.with}`, cls:'coll'});
+for (const e of log.events.filter(e=>e.type==='charge')) evs.push({t:e.t, html:`${fmt(e.t)}  ${e.platform} battery swap ${Math.round(e.duration_s/60)} min`, cls:''});
+evs.sort((a,b)=>a.t-b.t);
+const evBox = document.getElementById('events');
+evBox.innerHTML = evs.map((e,i)=>`<div class="ev ${e.cls}" id="ev${i}">${e.html}</div>`).join('') || '<div class="ev">No events</div>';
+
+// ---------------------------------------------------------------- playback
+function interp(keys, t){
+  if (t <= keys[0].t) return {pos:keys[0].pos, R:keys[0].R, moving:false, i:0};
+  for (let i=1;i<keys.length;i++){
+    if (t <= keys[i].t){ const a=keys[i-1], b=keys[i]; const u=(t-a.t)/Math.max(1e-6,b.t-a.t);
+      const d=Math.hypot(b.pos[0]-a.pos[0], b.pos[1]-a.pos[1], b.pos[2]-a.pos[2]);
+      return {pos:a.pos.map((x,k)=>x+(b.pos[k]-x)*u), R:b.R, moving: d>0.05, dir:[b.pos[0]-a.pos[0], b.pos[1]-a.pos[1]], i}; }
+  }
+  const k = keys[keys.length-1]; return {pos:k.pos, R:k.R, moving:false, i:keys.length-1};
+}
+let t = 0, playing = false, last = performance.now();
+const scrub = document.getElementById('scrub');
+function update(){
+  for (const [name, p] of Object.entries(plats)) {
+    if (!p.keys.length) continue;
+    const s = interp(p.keys, t);
+    const o = p.obj;
+    if (p.kind === 'ground_tls') {
+      o.position.set(s.pos[0], s.pos[1], 0);
+      if (s.moving && s.dir) o.rotation.z = Math.atan2(s.dir[1], s.dir[0]);
+      const scanning = fovObjs.some(f => f.s.platform===name && t <= f.s.t && t >= f.s.t - f.s.duration_s);
+      poseSpot(o, t*6.0, s.moving && !scanning);
+    } else if (p.kind === 'crane_tls') {
+      o.position.set(...s.pos);
+      o.userData.bridge.position.x = s.pos[0];
+      o.userData.trolley.position.set(s.pos[0], s.pos[1], 20.0);
+      for (const d of o.userData.dl) {
+        // beam diameter from the data sheet: 5 mm + 2 mm per metre, drawn at no less than 4 cm so it stays visible
+        const from = d.axis ? new THREE.Vector3(s.pos[0]+1.15, s.pos[1]-0.85, 20.45) : new THREE.Vector3(s.pos[0]-1.05, -33.5, 20.45);
+        const to = d.axis ? new THREE.Vector3(from.x, -35.2, from.z) : new THREE.Vector3(-39.4, from.y, from.z);
+        const L = from.distanceTo(to), rad = Math.max(0.02, (0.005 + 0.002*L)/2);
+        d.g.position.copy(from); d.refl.position.copy(to);
+        d.beam.scale.set(rad, L, rad); d.beam.position.copy(from).add(to).multiplyScalar(0.5); d.beam.position.z += 0.034;
+        d.beam.rotation.z = d.axis ? 0 : Math.PI/2;
+      }
+      const r = o.userData.ropes; r.clear();
+      const top = 20.0 - s.pos[2];
+      for (const [dx,dy] of [[0.247,0.247],[-0.247,0.247],[0.247,-0.247],[-0.247,-0.247]]) {
+        r.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(dx,dy,0.22), new THREE.Vector3(dx*2.4,dy*2.4,top)]), new THREE.LineBasicMaterial({color:0xcccccc})));
+      }
+    } else {
+      o.position.set(...s.pos);
+    }
+  }
+  for (const f of fovObjs) {
+    const on = t <= f.s.t && t >= f.s.t - f.s.duration_s;
+    f.l.visible = on;
+    if (on) {
+      const p = plats[f.s.platform]; const s = interp(p.keys, t);
+      f.l.position.set(...f.s.pos);
+      const R = s.R; const m = new THREE.Matrix4().set(R[0][0],R[0][1],R[0][2],0, R[1][0],R[1][1],R[1][2],0, R[2][0],R[2][1],R[2][2],0, 0,0,0,1);
+      f.l.setRotationFromMatrix(m);
+    }
+  }
+  for (const c of collObjs) c.m.visible = t >= c.c.t;
+  if (pointsMat) pointsMat.uniforms.uTime.value = t;
+  document.getElementById('clock').textContent = `${fmt(t)} / ${fmt(T_END)}`;
+  scrub.value = Math.round(1000*t/T_END);
+  let cur = -1; evs.forEach((e,i)=>{ if (e.t <= t) cur = i; });
+  document.querySelectorAll('.ev.now').forEach(e=>e.classList.remove('now'));
+  if (cur>=0) { const el = document.getElementById('ev'+cur); el?.classList.add('now'); }
+}
+function loop(now){
+  const dt = (now-last)/1000; last = now;
+  if (playing) { t = Math.min(T_END, t + dt*Number(document.getElementById('speed').value)); if (t>=T_END) { playing=false; document.getElementById('play').textContent='Play'; } }
+  update(); follow(); controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
+}
+document.getElementById('play').onclick = e => { playing = !playing; if (t>=T_END) t=0; e.target.textContent = playing?'Pause':'Play'; };
+document.getElementById('end').onclick = () => { t = T_END; };
+scrub.oninput = () => { t = T_END*scrub.value/1000; };
+addEventListener('keydown', e => { if (e.code==='Space'){ e.preventDefault(); document.getElementById('play').click(); } });
+const bind = (id, g) => document.getElementById(id).onchange = e => { groups[g].visible = e.target.checked; if (g==='fov') fovExtras.forEach(o => o.visible = e.target.checked); };
+bind('lyHangar','hangar'); bind('lyObject','object'); bind('lyPoints','points'); bind('lyPaths','paths'); bind('lyFov','fov'); bind('lyRobots','robots');
+document.getElementById('colorMode').onchange = e => { if (pointsMat) pointsMat.uniforms.uMode.value = e.target.value==='sensor'?0:1; };
+document.getElementById('vIso').onclick = () => { camera.position.set(-70,-80,55); controls.target.set(0,0,5); };
+document.getElementById('vTop').onclick = () => { camera.position.set(0,-0.1,110); controls.target.set(0,0,0); };
+document.getElementById('vUnder').onclick = () => { camera.position.set(-20,-35,1.0); controls.target.set(0,0,4); };
+// ---------------------------------------------------------------- sensor list and close-up camera
+const inspect = [];        // {label, at: () => world position, off: camera offset}
+const rows = [];
+const nRtc = Object.keys(plats).length, spotsIn = Object.entries(plats).filter(([,p]) => p.kind === 'ground_tls'), craneIn = Object.entries(plats).find(([,p]) => p.kind === 'crane_tls');
+rows.push([`${nRtc} x Leica RTC360`, '360 x 300 deg dome, 0.5 to 130 m']);
+if (spotsIn.length) rows.push([`${spotsIn.length} x Spot cameras`, '360 deg around the body, 4 m']);
+if (craneIn) rows.push(['2 x SICK DL100', 'single beam, 0.15 to 100 m']);
+const total = nRtc + spotsIn.length + (craneIn ? 2 : 0);
+document.getElementById('sensorTitle').textContent = `Perception sensors: ${total} of 20`;
+document.getElementById('sensors').innerHTML = rows.map(([a,b]) => `<tr><td>${a}</td><td style="color:var(--muted)">${b}</td></tr>`).join('');
+for (const [n, p] of Object.entries(plats)) inspect.push({label:`RTC360 on ${n.replace('_',' ')}`, at:() => new THREE.Vector3(p.obj.position.x, p.obj.position.y, p.kind==='ground_tls' ? 1.25 : p.obj.position.z), off:[0.75,0.55, p.kind==='crane_tls' ? -0.1 : 0.2]});
+for (const [n, p] of spotsIn) inspect.push({label:`${n.replace('_',' ')} (robot and cameras)`, at:() => new THREE.Vector3(p.obj.position.x, p.obj.position.y, 0.7), off:[2.2,-1.8,0.9]});
+if (craneIn) for (const d of craneIn[1].obj.userData.dl) inspect.push({label:`DL100 on the ${d.axis ? 'trolley (y)' : 'bridge (x)'}`, at:() => d.g.position.clone().add(new THREE.Vector3(0,0,0.04)), off: d.axis ? [0.25,-0.35,0.2] : [-0.35,-0.25,0.2]});
+const pickBox = document.getElementById('inspect'); let held = null;
+pickBox.innerHTML += inspect.map((s,i) => `<option value="${i}">${s.label}</option>`).join('');
+camera.near = 0.02; camera.updateProjectionMatrix();
+function follow(){ if (!held) return; const p = held.at(); camera.position.add(p.clone().sub(controls.target)); controls.target.copy(p); }
+pickBox.onchange = e => { held = inspect[e.target.value] || null; if (held) { const p = held.at(); controls.target.copy(p); camera.position.copy(p).add(new THREE.Vector3(...held.off)); } };
+for (const id of ['vIso','vTop','vUnder']) document.getElementById(id).addEventListener('click', () => { held = null; pickBox.value = ''; });
+window.hangarScan = { camera, controls, plats, setTime: v => { t = v; } };
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

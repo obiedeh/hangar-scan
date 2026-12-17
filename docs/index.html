@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangar Scan: autonomous laser scanning of an unknown object in an aircraft hangar</title>
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#2a313c; --text:#e6edf3; --muted:#8b949e; --accent:#f0883e; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 Inter, system-ui, sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:48px 22px 80px; }
+  h1 { font-size:34px; line-height:1.2; margin:0 0 10px; } .lede { color:var(--muted); font-size:18px; margin:0 0 30px; }
+  h2 { font-size:14px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:42px 0 12px; }
+  .stats { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .stat b { display:block; font-size:26px; } .stat span { color:var(--muted); font-size:13px; }
+  .cta { display:flex; gap:12px; flex-wrap:wrap; margin:26px 0; }
+  .cta a { background:var(--accent); color:#111; text-decoration:none; font-weight:600; padding:11px 18px; border-radius:9px; }
+  .cta a.alt { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  .tiers { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .tier { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .tier h3 { margin:0 0 6px; font-size:17px; }
+  ol li, ul li { margin:6px 0; } .muted { color:var(--muted); }
+  a { color:var(--accent); }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); } th { color:var(--muted); font-weight:500; }
+  @media (max-width: 760px) { .stats, .tiers { grid-template-columns:1fr 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hangar Scan</h1>
+  <p class="lede">Three laser scanners and two legged robots find an unknown object anywhere in an 80 × 72 m hangar and scan it to millimetre accuracy, with no human input. Each scan locates itself by matching against the hangar.</p>
+  <div class="stats">
+    <div class="stat"><b>20.4 min</b><span>time to full scan, Boeing 787-10</span></div>
+    <div class="stat"><b>78.9 %</b><span>surface covered within 3 mm (99.3 % within 100 mm)</span></div>
+    <div class="stat"><b>1.12 mm</b><span>RMS point error</span></div>
+    <div class="stat"><b>1.10 mm</b><span>scan pose error after map registration</span></div>
+    <div class="stat"><b>0</b><span>collisions with the aircraft</span></div>
+  </div>
+  <div class="cta">
+    <a href="viewer.html">Watch the 3D playback</a>
+    <a class="alt" href="https://oedeh-hangar-scan.hf.space">Run it on your own STL</a>
+    <a class="alt" href="sample/scan.ply">Point cloud (3 cm preview, 3,029,235 pts)</a>
+  </div>
+
+  <h2>The system</h2>
+  <div class="tiers">
+    <div class="tier"><h3>Overhead</h3>A Leica RTC360 hangs inverted from the hangar's existing crane and scans the top surfaces from above.</div>
+    <div class="tier"><h3>Ground</h3>Two Boston Dynamics Spot robots each carry an RTC360, using Leica's official integration. They work the ring and the underside: belly, wing undersides, gear and engine inlets.</div>
+    <div class="tier"><h3>Localisation</h3>Every full-dome scan sees the floor, walls, roof and catwalks. Matching it to the hangar map places the scanner within about a millimetre. No trackers, targets or ground truth are used.</div>
+  </div>
+
+  <h2>How a run goes</h2>
+  <ol>
+    <li><b>Search.</b> The three scanners run a 26 s full dome. Returns the hangar map cannot explain are clustered into the object, from a 20 cm part to a 68 m aircraft.</li>
+    <li><b>Choose the next best view.</b> From the surface sensed so far, the planner predicts how much new 3 mm coverage each reachable station would add per second, and sends the free platform to the best one.</li>
+    <li><b>Scan in parallel, in known-free space.</b> Crane and robots enter only space that a finished scan has seen empty. Scanning ends when no station is worth its time.</li>
+    <li><b>Merge.</b> In each patch, the most accurate stations win. Overlaps are averaged with inverse-variance weights into one PLY in the hangar frame.</li>
+  </ol>
+
+  <h2>Tested on unseen objects</h2>
+  <p>One fixed configuration, every object at a position the software does not know.</p>
+  <div style="overflow-x:auto"><table><tr><th>Object</th><th>Time to full scan</th><th>Coverage at 3 mm</th><th>Coverage at 100 mm</th><th>RMS error</th><th>Collisions</th></tr><tr><td>Boeing 787-10</td><td>20.4 min</td><td>78.9 %</td><td>99.3 %</td><td>1.12 mm</td><td>0</td></tr><tr><td>787, other random errors</td><td>16.3 min</td><td>70.0 %</td><td>99.3 %</td><td>1.45 mm</td><td>0</td></tr><tr><td>787, moved and turned 8°</td><td>15.3 min</td><td>70.6 %</td><td>99.1 %</td><td>1.29 mm</td><td>0</td></tr><tr><td>787, turned 180°</td><td>19.1 min</td><td>76.3 %</td><td>99.3 %</td><td>1.31 mm</td><td>0</td></tr><tr><td>787, moved and turned -6°</td><td>18.2 min</td><td>73.6 %</td><td>99.6 %</td><td>1.18 mm</td><td>0</td></tr><tr><td>787, turned 174°</td><td>16.1 min</td><td>72.4 %</td><td>98.9 %</td><td>1.17 mm</td><td>0</td></tr><tr><td>40 m turbine blade on stands, turned 25°</td><td>13.1 min</td><td>89.0 %</td><td>96.9 %</td><td>1.67 mm</td><td>0</td></tr><tr><td>Ship hull block, turned 70°</td><td>17.0 min</td><td>67.7 %</td><td>76.2 %</td><td>1.84 mm</td><td>0</td></tr><tr><td>Flat plate</td><td>7.2 min</td><td>48.4 %</td><td>100.0 %</td><td>1.01 mm</td><td>0</td></tr><tr><td>1.2 m bracket near a wall</td><td>6.3 min</td><td>67.6 %</td><td>100.0 %</td><td>1.37 mm</td><td>0</td></tr><tr><td>20 cm part</td><td>3.2 min</td><td>56.3 %</td><td>100.0 %</td><td>0.77 mm</td><td>0</td></tr><tr><td>Table (not used in development)</td><td>5.4 min</td><td>75.0 %</td><td>81.6 %</td><td>1.22 mm</td><td>0</td></tr><tr><td>Torus (not used in development)</td><td>6.1 min</td><td>74.3 %</td><td>87.8 %</td><td>1.16 mm</td><td>0</td></tr><tr><td>20 cm part, moved 60 m (not used in development)</td><td>9.5 min</td><td>55.9 %</td><td>100.0 %</td><td>0.76 mm</td><td>0</td></tr></table></div>
+  <p><img src="fig_coverage.png" alt="Coverage of the 787 against the distance threshold" style="width:100%;border-radius:12px"></p>
+  <p>Hardware cost: about $377k with used scanners serviced by Leica, $535k all new.</p>
+  <p><img src="fig_cost_time.png" alt="System cost against time to full scan" style="width:100%;border-radius:12px"></p>
+  <p class="muted">Built for the GrayMatter Robotics Hangar Scan Challenge (December 2026). The simulator owns the object STL. The autonomy code reads only the hangar map, and a test in the repository enforces that boundary.</p>
+</main>
+</body>
+</html>

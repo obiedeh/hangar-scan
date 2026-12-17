@@ -1,0 +1,11 @@
+embreex==4.4.0.post1
+fastapi==0.168.1
+numpy==2.5.3
+open3d==0.20.0
+python-multipart==0.0.32
+PyYAML==6.0.3
+rtree==1.4.1
+scipy==1.18.1
+shapely==2.2.0
+trimesh==5.2.5
+uvicorn==0.54.0

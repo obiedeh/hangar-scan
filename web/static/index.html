@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangar Scan: autonomous scan simulation</title>
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#2a313c; --text:#e6edf3; --muted:#8b949e; --accent:#f0883e; --ok:#3fb950; --bad:#f85149; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 Inter, system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:28px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 28px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px 22px; margin:18px 0; }
+  h2 { font-size:13px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); margin:0 0 12px; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:30px; text-align:center; cursor:pointer; }
+  .drop.on { border-color:var(--accent); }
+  button { background:var(--accent); color:#111; border:0; border-radius:8px; padding:10px 18px; font:600 15px Inter, system-ui; cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+  a { color:var(--accent); }
+  pre { background:#0b0e13; border:1px solid var(--line); border-radius:8px; padding:10px; max-height:260px; overflow:auto; font-size:12px; white-space:pre-wrap; }
+  .grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; }
+  .grid div { background:#0b0e13; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .grid b { display:block; font-size:20px; }
+  .muted { color:var(--muted); }
+  ul { margin:6px 0; padding-left:20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hangar Scan</h1>
+  <p class="sub">Autonomous scan of an unknown object in the 80 × 72 m hangar. Upload an object STL; the full simulation runs in the background and returns one stitched point cloud (PLY).</p>
+
+  <div class="card">
+    <h2>1 · Upload the object STL</h2>
+    <div class="drop" id="drop">Drop an .stl file here or click to choose<input type="file" id="file" accept=".stl" hidden></div>
+    <p class="muted" id="fname"></p>
+    <p class="muted" style="margin:10px 0 14px">One fixed configuration for every object. Runs are queued and executed one at a time.</p>
+    <button id="go" disabled>Start run</button>
+    <p class="muted" style="margin-bottom:0">The object STL is used only by the simulator (scene, simulated scanner returns, collision check and the score after the run). The autonomy stack reads only the hangar STL and finds the object with the simulated scanners.</p>
+  </div>
+
+  <div class="card" id="statusCard" hidden>
+    <h2>2 · Run status</h2>
+    <div id="status" class="muted"></div>
+    <pre id="log"></pre>
+    <div id="result"></div>
+  </div>
+
+  <div class="card" id="refCard" hidden>
+    <h2>Reference run · Boeing 787-10</h2>
+    <p>A complete run on the sample 787-10 with 3D playback of every robot, scanner field of view, path and collision check.</p>
+    <p><a href="/viewer?job=sample">Open the 3D playback</a> · <a href="/jobs/sample/scan.ply">scan.ply</a> · <a href="/jobs/sample/report.json">report</a> · <a href="/jobs/sample/run_log.json">run log</a></p>
+  </div>
+
+  <div class="card">
+    <h2>The system</h2>
+    <ul>
+      <li><b>1 × Leica RTC360</b> hung inverted from the hangar's existing overhead crane: top surfaces from above.</li>
+      <li><b>2 × Boston Dynamics Spot</b>, each carrying an RTC360 (Leica's official integration): sides and undersides (belly, wing undersides, gear, inlets).</li>
+      <li>All three run the 26 s search scan together, then each takes the station with the most expected new 3 mm coverage per second, in parallel.</li>
+      <li>Every scan is localised to millimetre level by registering its full-dome sweep against the hangar STL (the map). No ground-truth poses.</li>
+      <li>Accuracy-aware merge: in each patch, the closest, most accurate station wins; overlapping scans are averaged with inverse-variance weights.</li>
+    </ul>
+    <p class="muted">Source code, run instructions, sensor configuration and BOM: see the GitHub repository.</p>
+  </div>
+</main>
+<script>
+const drop = document.getElementById('drop'), file = document.getElementById('file'), go = document.getElementById('go');
+let chosen = null;
+drop.onclick = () => file.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('on'); };
+drop.ondragleave = () => drop.classList.remove('on');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('on'); pick(e.dataTransfer.files[0]); };
+file.onchange = () => pick(file.files[0]);
+function pick(f){ if (!f) return; chosen = f; document.getElementById('fname').textContent = `${f.name} · ${(f.size/1e6).toFixed(1)} MB`; go.disabled = false; }
+go.onclick = async () => {
+  go.disabled = true;
+  const fd = new FormData(); fd.append('file', chosen);
+  const fname = document.getElementById('fname'); fname.textContent = `Uploading ${chosen.name} ...`;
+  let r;
+  try { r = await fetch('/api/run', {method:'POST', body:fd}); } catch (e) { r = null; }
+  if (!r || !r.ok) {
+    const why = r ? (await r.json().catch(() => ({}))).detail : 'The server could not be reached.';
+    fname.textContent = why || 'The upload failed. Please try again.'; go.disabled = false; return;
+  }
+  fname.textContent = `${chosen.name} uploaded`;
+  const {job} = await r.json();
+  history.replaceState(null, '', '?job=' + job);
+  poll(job);
+};
+async function poll(job){
+  document.getElementById('statusCard').hidden = false;
+  const el = document.getElementById('status');
+  let s;
+  try {
+    const r = await fetch('/api/jobs/' + job);
+    if (r.status === 404) { el.textContent = `Run ${job} is no longer on this server. Please upload the STL again.`; return; }
+    s = await r.json();
+  } catch (e) { el.textContent = 'Connection lost, trying again ...'; setTimeout(() => poll(job), 8000); return; }
+  el.textContent = `Run ${job}: ${s.status}` + (s.status==='queued' ? ` (position ${s.position} in the queue)` : '') +
+    (s.started ? ` · running for ${Math.round(((s.finished||Date.now()/1000) - s.started)/60)} min` : '') +
+    (s.eta ? ` · expected to finish at about ${new Date(s.eta*1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}` : '');
+  document.getElementById('log').textContent = (s.log||[]).join('\n');
+  if (s.status === 'done') {
+    const rep = s.report || {}, sc = rep.score || {};
+    document.getElementById('result').innerHTML = `
+      <div class="grid">
+        <div><span class="muted">Coverage within 3 mm</span><b>${sc.coverage_3mm!=null?(100*sc.coverage_3mm).toFixed(1)+' %':'n/a'}</b></div>
+        <div><span class="muted">RMS point error</span><b>${sc.rms_mm!=null?sc.rms_mm.toFixed(2)+' mm':'n/a'}</b></div>
+        <div><span class="muted">Time to full scan</span><b>${(rep.time_to_scan_s/60).toFixed(1)} min</b></div>
+      </div>
+      <p><a href="/jobs/${job}/scan.ply">Download scan.ply</a> · <a href="/jobs/${job}/report.json">report</a> · <a href="/jobs/${job}/run_log.json">run log</a> · <a href="/viewer?job=${job}">3D playback</a></p>`;
+    return;
+  }
+  if (s.status === 'failed') { const pre = document.createElement('pre'); pre.textContent = s.error; document.getElementById('result').replaceChildren(pre); return; }
+  setTimeout(() => poll(job), 4000);
+}
+fetch('/api/jobs/sample').then(r => { document.getElementById('refCard').hidden = !r.ok; }).catch(() => {});
+const q = new URLSearchParams(location.search).get('job'); if (q) poll(q);
+</script>
+</body>
+</html>
