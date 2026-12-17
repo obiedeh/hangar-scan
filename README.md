@@ -31,8 +31,11 @@ Measured for this configuration:
 | 1.2 m bracket | Python environment, 24 cores | 1.4 min | 6.8 GB |
 | Boeing 787-10 | Docker limited to 8 CPUs and 24 GB | 15.2 min | within the limit |
 | 1.2 m bracket | Docker limited to 8 CPUs and 24 GB | 1.2 min | within the limit |
+| Boeing 787-10 | Hosted link, 8 vCPU and 32 GB | 21.7 min | 14.1 GB |
+| 40 m turbine blade | Hosted link, 8 vCPU and 32 GB | 6.4 min | 7.1 GB |
+| 1.2 m bracket | Hosted link, 8 vCPU and 32 GB | 1.4 min | 5.0 GB |
 
-Machine: `rtx-5090-workstation` (Intel Core Ultra 9 285K, 31 GB of memory; the GPU is not used), one run at a time. Cloud CPUs are slower per core, so the hosted link takes longer.
+Local machine: `rtx-5090-workstation` (Intel Core Ultra 9 285K, 31 GB of memory; the GPU is not used), one run at a time. Local memory is the peak of the process; on the hosted link it is the peak of the whole container.
 
 The web app, with the same pipeline behind an upload page:
 
@@ -84,7 +87,7 @@ Coverage of the 787 against the distance threshold: 8 % at 1 mm, 46 % at 2 mm, 7
 
 ![Coverage against distance threshold](bom/fig_coverage.png)
 
-All numbers come from one pass of `bash scripts/regression.sh`. The same case with a different number of processor threads can end with one station more or less; on the bracket that changed the 3 mm coverage from 67.6 to 68.3 %.
+All numbers come from one pass of `bash scripts/regression.sh`. The same case with a different number of processor threads can end with one station more or less; on the bracket that changed the 3 mm coverage from 67.6 to 68.3 %. The same can happen on another processor: the hosted link scanned the 787 in 17.3 min with 76.8 % at 3 mm, 99.3 % at 100 mm, 1.22 mm RMS and 0 collisions, against 20.4 min and 78.9 % above. Both runs take the same first eight stations; at the ninth, two stations are almost equally good and rounding decides.
 
 ## The system
 
@@ -156,6 +159,7 @@ tests/          boundary, free-space and repository checks
 
 ## Change log
 
+* 2026-12-17: Measured run time, peak memory and results of the hosted link added, with the reason why a run can differ between processors.
 * 2026-12-17: SICK DL100 price updated to the current RS listing, GBP 3,267.67 before tax ($4,234 at 1 GBP = 1.2957 USD, ECB rates of 11 December 2026). Totals: $376,842 with used scanners serviced by Leica, $535,452 all new.
 * 2026-12-17: One fixed configuration for every object; the profile picker is gone from the upload page and the API. Next-best-view planner (`viewplan.py`) replaces the station grid. Free-space map (`occupancy.py`) keeps platforms out of unseen space. Stop rule scaled by object size. Range error and tilt priors set to the data sheet values. Ray casting moved to Open3D and runs in parallel. New RTC360 and DL100 models built from the manufacturers' drawings; the viewer lists all 7 perception sensors with their fields of view and has a close-up camera. Charging docks replaced by the standard charger and one spare battery per Spot. BOM prices re-sourced with references; total about $377k with used scanners serviced by Leica, $535k all new. Live queue position and expected finish time on the upload page. Figures, scorecard, free-space tests and repository checks added.
 * 2026-12-17: Fast scan profile (787 in 16.4 min at 99.6 % coverage, from 26.5 min), selectable on the upload page. Crane stations over empty floor are skipped. A blocked Spot waits for the other one instead of giving up. Coverage-versus-threshold curve in the report and `scripts/coverage_curve.py`. One-pass `scripts/regression.sh` for every quoted number. The live link's worker fails a job with the error if the simulator cannot start, and the Docker image installs all Open3D runtime libraries.
