@@ -136,11 +136,13 @@ groups:
       - item: Bridge and trolley laser distance sensors
         make_model: SICK DL100-21AA2112
         qty: 2
-        unit: 4069
-        range: [4069, 4069]
+        unit: 4234
+        range: [4234, 4234]
         basis: distributor
-        source: uk.rs-online.com (GBP 3,140.72 before tax)
+        source: uk.rs-online.com (GBP 3,267.67 before tax, read 17 December 2026)
         source_url: https://uk.rs-online.com/web/p/photoelectric-sensors/2667737
+        citation: RS Components UK, SICK DL100-21AA2112, GBP 3,267.67 before tax (GBP 3,921.20 with tax), converted at 1 GBP = 1.2957 USD (ECB reference rates of 11 December 2026)
+        accessed: 2026-12-17
         notes: 'Crane position for the automation loop and the localisation prior. Not used for the point cloud. 100 m range on reflector tape covers the whole runway.'
       - item: Reflector tape
         make_model: Diamond-grade reflective tape for the DL100
