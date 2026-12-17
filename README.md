@@ -159,6 +159,7 @@ tests/          boundary, free-space and repository checks
 
 ## Change log
 
+* 2026-12-17: Write-up gains a section on deploying at a customer hangar: first-week plan and known field risks.
 * 2026-12-17: Measured run time, peak memory and results of the hosted link added, with the reason why a run can differ between processors.
 * 2026-12-17: SICK DL100 price updated to the current RS listing, GBP 3,267.67 before tax ($4,234 at 1 GBP = 1.2957 USD, ECB rates of 11 December 2026). Totals: $376,842 with used scanners serviced by Leica, $535,452 all new.
 * 2026-12-17: One fixed configuration for every object; the profile picker is gone from the upload page and the API. Next-best-view planner (`viewplan.py`) replaces the station grid. Free-space map (`occupancy.py`) keeps platforms out of unseen space. Stop rule scaled by object size. Range error and tilt priors set to the data sheet values. Ray casting moved to Open3D and runs in parallel. New RTC360 and DL100 models built from the manufacturers' drawings; the viewer lists all 7 perception sensors with their fields of view and has a close-up camera. Charging docks replaced by the standard charger and one spare battery per Spot. BOM prices re-sourced with references; total about $377k with used scanners serviced by Leica, $535k all new. Live queue position and expected finish time on the upload page. Figures, scorecard, free-space tests and repository checks added.

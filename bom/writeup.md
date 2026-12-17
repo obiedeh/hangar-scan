@@ -2,7 +2,7 @@
 
 ## Results first
 
-**Cost: about $377k with Leica-serviced used RTC360s (sourced), $535k all new.**
+**Cost: about $377k with Leica-serviced used RTC360s (sourced), $535k all new.** One 787-class scan takes about 20 simulated minutes at about 1 mm accuracy and reuses the crane the hangar already owns.
 
 **Three laser scanners, one existing crane and two walking robots measure a Boeing 787-10 to millimetre accuracy in 20.4 simulated minutes, with no operator input, no markers and no trackers.** It uses **7 of the 20** allowed sensors. One fixed configuration handles every object, from a 20 cm part to the aircraft.
 
@@ -68,6 +68,24 @@ Sensor values come from the data sheets in `config/sensor_config.yaml`. For the 
 - **Why the RTC360.** It finds the object, locates itself and measures the surface with one instrument. A cheaper scanner with a 45 m range cannot use the far walls as its reference. On 9 June 2026 Leica announced the RTC300, RTC500 and RTC700 as its successors. The RTC360 is still offered by dealers and used, and Leica's Spot integration was built for it. The primary total uses three used units that Leica has serviced and certified, at $32,130 each (EUR 29,695, converted at the ECB rate of 11 December 2026). New units at $85,000 raise the total by about $159k.
 - **Why two Spots.** Undersides are most of the remaining work once the crane has covered the top, and two robots halve it.
 - **What we left out.** Four more scanners on the catwalk were tested with the first planner: no coverage gain for about $350,000. Docking stations, trackers and targets are not needed.
+
+## Deploying at a customer hangar
+
+The simulation proves the method; the first week on site proves the hardware. This is the plan, assuming the crane frame, reeving kit and load test are finished beforehand.
+
+1. **Site survey, day 1.** Scan the empty hangar and compare it with the customer's drawings. The hangar map is the position reference, so differences (a moved catwalk, new racking) are corrected in the map before the first job.
+2. **Crane integration, days 1 to 2.** Mount the RTC360 frame on the hook, fit the two SICK DL100 sensors to the runway, and agree hoist limits and a lockout procedure with the crane operator.
+3. **Spot setup, day 2.** Map floor zones, no-go areas and the charging point, and agree right-of-way rules with floor staff.
+4. **Calibration and proof, day 2.** Scan a reference part of known dimensions and report the accuracy measured on the customer's own floor.
+5. **Supervised runs, days 3 to 5.** Run real jobs with an operator present, log every stop, block and retry, and set the clearance margins for the site.
+6. **Handover.** An operator checklist, a report for every scan (sensed area, position-fit quality, contacts, skipped stations) and a weekly review of partial scans.
+
+**Known field risks and what we do about them**
+
+- **Low undersides, below about 1.25 m.** Not covered today. On site, raise the part on higher stands, or add a low scan station or a short-range sensor on an arm once its real height is confirmed.
+- **The building drifts from its map.** Run a short map check every shift. A scan whose position fit fails already falls back to the platform's own estimate and is counted in the report.
+- **Real surfaces are harder.** Bare metal and dark coatings return noisier data than the matte surfaces in the simulation. Test-scan the customer's actual parts during calibration.
+- **A shared floor.** People and carts cause stops and replanning, which the simulation does not include. Quote cycle time for a busy floor, not an empty one.
 
 ## Limits
 

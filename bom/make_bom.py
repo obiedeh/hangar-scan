@@ -164,7 +164,7 @@ def build(variant: str, out: str):
             fig = re.match(r"^!\[(.*?)\]\((.+?)\)$", b)
             if fig:
                 img = Image(os.path.join(HERE, fig.group(2)))
-                k = min(7.6 * inch / img.imageWidth, 1.95 * inch / img.imageHeight)
+                k = min(7.6 * inch / img.imageWidth, 1.8 * inch / img.imageHeight)
                 img.drawWidth, img.drawHeight, img.hAlign = img.imageWidth * k, img.imageHeight * k, "LEFT"
                 story.append(KeepTogether([img, Paragraph(fig.group(1), SMALL), Spacer(1, 8)]))
                 continue
