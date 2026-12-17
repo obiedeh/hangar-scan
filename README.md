@@ -2,6 +2,8 @@
 
 An autonomous system that finds and scans an unknown object in an 80 × 72 m aircraft hangar, built for the GrayMatter Robotics Hangar Scan Challenge. Upload an object STL and the simulation returns one stitched point cloud (PLY) in the hangar frame, with a report and a 3D playback of the run.
 
+**[Run the simulation](https://oedeh-hangar-scan.hf.space)** · **[Results and 3D playback](https://obiedeh.github.io/hangar-scan/)** · **[Bill of materials and write-up (PDF)](bom/Hangar_Scan_BOM.pdf)**
+
 **Boeing 787-10: 20.4 min, 78.9 % of the surface within 3 mm, 1.12 mm RMS, 0 collisions, about $377k with used scanners serviced by Leica ($535k all new), 7 of 20 sensors.**
 
 ## Run it locally
@@ -159,6 +161,7 @@ tests/          boundary, free-space and repository checks
 
 ## Change log
 
+* 2026-12-17: Links to the hosted simulation, the results page and the bill of materials added at the top of this README.
 * 2026-12-17: Write-up gains a section on deploying at a customer hangar: first-week plan and known field risks.
 * 2026-12-17: Measured run time, peak memory and results of the hosted link added, with the reason why a run can differ between processors.
 * 2026-12-17: SICK DL100 price updated to the current RS listing, GBP 3,267.67 before tax ($4,234 at 1 GBP = 1.2957 USD, ECB rates of 11 December 2026). Totals: $376,842 with used scanners serviced by Leica, $535,452 all new.
